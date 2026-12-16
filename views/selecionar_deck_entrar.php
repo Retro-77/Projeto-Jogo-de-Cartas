@@ -1,19 +1,24 @@
 <?php
-session_start();
 require_once __DIR__ . "/../config/bootstrap.php";
 
 $idPartida = $_GET['id'] ?? '';
 if(!$idPartida) { header("Location: jogar.php"); exit; }
 
-$sql = "SELECT id, nome_deck, (SELECT SUM(quantidade) FROM Deck_Composicao WHERE id_deck = d.id) as total_cartas FROM Deck_Usuario d";
-$decks = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+$idUsuario = $_SESSION['usuario_id'];
+
+$sql = "SELECT d.id, d.nome_deck, (SELECT SUM(quantidade) FROM Deck_Composicao WHERE id_deck = d.id) as total_cartas 
+        FROM Deck_Usuario d 
+        WHERE d.id_jogador = ?";
+$stmt = $pdo->prepare($sql);
+$stmt->execute([$idUsuario]);
+$decks = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
     <title>Selecionar Deck - Jogador 2</title>
-    <link rel="stylesheet" href="../public/css/estilo.css">
+    <link rel="stylesheet" href="../public/css/estilo.css?v=<?= time() ?>">
     <style>
         .deck-container { max-width: 800px; margin: 30px auto; padding: 20px; }
         .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin: 30px 0; }

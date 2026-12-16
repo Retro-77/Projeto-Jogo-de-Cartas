@@ -1,0 +1,59 @@
+.formulario {
+
+    width: 100%;
+    max-width: 30%;
+    padding: 30px;
+}
+
+.formulario form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.formulario label {
+    font-size: 20px;
+    font-weight: 600;
+    color: #FFFFFF;
+}
+
+.formulario input {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border: 1px solid #cccccc;
+    background: #1e1e1e;
+    color: white;
+    border-radius: 6px;
+    font-size: 16px;
+    box-sizing: border-box;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#btn-entrar {
+    padding: 12px;
+    margin-top: 10px;
+    border: none;
+    border-radius: 6px;
+            background: #00c3ff;
+            color: white;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+#btn-cadastrar {
+    text-align: center;
+    text-decoration: none;
+    padding: 12px;
+    margin-top: 15px;
+    border: none;
+    border-radius: 6px;
+            background: #00c3ff;
+            color: white;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}

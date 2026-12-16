@@ -1,20 +1,24 @@
 <?php
-session_start();
 require_once __DIR__ . "/../config/bootstrap.php";
 
+$idUsuario = $_SESSION['usuario_id']; // Pega o ID de quem tá logado
+
+// Busca APENAS os decks desse usuário
 $sql = "SELECT d.id, d.nome_deck, COALESCE(SUM(dc.quantidade), 0) as total_cartas
         FROM Deck_Usuario d
         LEFT JOIN Deck_Composicao dc ON dc.id_deck = d.id
-        WHERE d.id_jogador = 1
+        WHERE d.id_jogador = ?
         GROUP BY d.id";
-$decks = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+$stmt = $pdo->prepare($sql);
+$stmt->execute([$idUsuario]);
+$decks = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
 <!DOCTYPE html>
 <html>
 <head>
     <meta charset="UTF-8">
     <title>Selecionar Deck</title>
-    <link rel="stylesheet" href="../public/css/estilo.css"> 
+    <link rel="stylesheet" href="../public/css/estilo.css?v=<?= time() ?>"> 
     <style>
         .deck-container { max-width: 800px; margin: 30px auto; padding: 20px; }
         .deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin: 30px 0; }
@@ -32,7 +36,11 @@ $decks = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     <nav><a href="../index.php">Menu</a> <a href="deck.php">Deck</a> <a href="cartas.php">Cartas</a></nav>
     <div class="deck-container">
         <?php if(empty($decks)): ?>
-            <div style="text-align:center;"><h2>Nenhum deck encontrado</h2><a href="deck.php" class="botao">Criar Deck</a></div>
+            <div style="text-align:center;">
+                <h2>Nenhum deck encontrado nesta conta</h2>
+                <p style="color:#aaa; margin-bottom: 20px;">Você ainda não montou nenhum deck com este usuário.</p>
+                <a href="deck.php" class="botao" style="text-decoration:none; color:black; padding:10px 20px; border-radius:8px;">Ir para o Editor de Deck</a>
+            </div>
         <?php else: ?>
             <div class="deck-grid">
                 <?php foreach($decks as $deck): $isValid = ($deck['total_cartas'] == 30); ?>

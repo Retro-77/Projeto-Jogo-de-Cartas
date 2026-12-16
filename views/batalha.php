@@ -20,10 +20,23 @@ if (!$partida) die("<div style='color:white; text-align:center; margin-top:50px;
 $jogador = $meuJogador;
 $outro = 1 - $jogador;
 
+if ($meuJogador == 1 && empty($partida['usuarios'][1]) && !empty($_SESSION['usuario_id'])) {
+    $partida['usuarios'][1] = $_SESSION['usuario_id'];
+    salvarPartida($idPartida, $partida);
+}
+
 $chave = 'jogador' . ($meuJogador + 1) . '_conectado';
 if (empty($partida[$chave])) {
     $partida[$chave] = true;
     salvarPartida($idPartida, $partida);
+}
+
+$nomeJogador = $_SESSION['usuario_login'] ?? ('Jogador ' . ($jogador + 1));
+$nomeOp = 'Oponente';
+if (!empty($partida['usuarios'][$outro])) {
+    $stmt = $pdo->prepare("SELECT login FROM Usuario WHERE id = ?");
+    $stmt->execute([$partida['usuarios'][$outro]]);
+    $nomeOp = $stmt->fetchColumn() ?: 'Oponente';
 }
 
 $meuCampo = $partida['campo'][$jogador];
@@ -46,12 +59,13 @@ $aguardandoTroca = ($partida['aguardando_troca'] ?? null) === $jogador;
 $fimJogo = !empty($partida['fim_jogo']);
 $venceu = $fimJogo && ($partida['vencedor'] == $jogador);
 
-// Função auxiliar para gerar o HTML dos detalhes da carta (evita repetição de código)
+$historico = $partida['historico'] ?? [];
+
 function renderCardDetails($c) {
     $elems = htmlspecialchars($c['elemento1'] ?? '');
     if (!empty($c['elemento2'])) $elems .= ' / ' . htmlspecialchars($c['elemento2']);
     $simbolos = htmlspecialchars($c['simbolos'] ?? 'Nenhum');
-    
+
     $html = '<div class="card-name">' . htmlspecialchars($c['nome']) . '</div>';
     $html .= '<div class="card-element">' . $elems . '</div>';
     $html .= '<div class="card-stats">';
@@ -60,7 +74,7 @@ function renderCardDetails($c) {
     $html .= '<span>✨ ' . $c['magia'] . '</span>';
     $html .= '</div>';
     $html .= '<div class="card-symbols" title="' . $simbolos . '">' . $simbolos . '</div>';
-    
+
     if (!empty($c['ataques_equipados'])) {
         $qtd = count($c['ataques_equipados']);
         $html .= '<div class="qtd-ataques">' . $qtd . '</div>';
@@ -72,150 +86,73 @@ function renderCardDetails($c) {
 <html>
 <head>
     <meta charset="UTF-8">
-    <title>Batalha - Jogador <?= $jogador + 1 ?></title>
-    <link rel="stylesheet" href="../public/css/estilo.css">
+    <title>Batalha - <?= htmlspecialchars($nomeJogador) ?></title>
+    <!-- Quebra-cache para o CSS -->
+    <link rel="stylesheet" href="../public/css/estilo.css?v=<?= time() ?>">
     <style>
         body, html { margin: 0; padding: 0; width: 100vw; height: 100vh; background-color: #121212; overflow: hidden; font-family: Arial, sans-serif; color: white; user-select: none; }
+        
         .layout-3-colunas { display: flex; width: 100%; height: 100%; }
-        .coluna-lateral { width: 240px; min-width: 240px; background-color: #1a1a24; display: flex; flex-direction: column; padding: 20px 15px; box-sizing: border-box; gap: 15px; z-index: 10; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        
+        /* COLUNAS LATERAIS MAIS LARGAS (300px) */
+        .coluna-lateral { 
+            width: 300px; 
+            min-width: 300px; 
+            background-color: #1a1a24; 
+            display: flex; 
+            flex-direction: column; 
+            padding: 20px 15px; 
+            box-sizing: border-box; 
+            gap: 15px; 
+            z-index: 10; 
+            box-shadow: 0 0 20px rgba(0,0,0,0.5); 
+        }
         .coluna-lateral.esquerda { border-right: 2px solid #2a2a3c; }
         .coluna-lateral.direita { border-left: 2px solid #2a2a3c; }
+
         .info-box { background: #2a2a3c; padding: 10px; border-radius: 15px; text-align: center; border: 2px solid #444; font-size: 14px; }
         .info-box h3 { margin: 0 0 5px 0; font-size: 16px; color: #ddd; }
         .pontos-destaque { font-size: 28px; color: gold; font-weight: bold; display: block; margin: 5px 0;}
+
         .btn-lateral { padding: 15px; border-radius: 15px; border: 2px solid #444; font-weight: bold; cursor: pointer; font-size: 15px; width: 100%; color: white; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 8px;}
         .btn-deck { background: #28a745; border-color: #1e7e34; }
         .btn-deck:hover:not(:disabled) { background: #218838; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(40,167,69,0.4); }
         .btn-deck:disabled { background: #333; border-color: #555; cursor: not-allowed; color: #777; }
         .btn-cemiterio { background: #6c757d; border-color: #5a6268; }
         .btn-cemiterio:hover { background: #5a6268; transform: translateY(-2px); }
-        .btn-passar { background: #ff4444; border-color: #cc0000; margin-top: auto;}
+        .btn-passar { background: #ff4444; border-color: #cc0000; }
         .btn-passar:hover:not(:disabled) { background: #cc0000; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(255,68,68,0.4);}
         .btn-passar:disabled { background: #333; border-color: #555; color: #777; cursor: not-allowed; }
-        
-        .coluna-centro { flex: 1; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at center, #1e1e2e 0%, #121212 100%); padding: 15px; position: relative; }
+
+        .coluna-centro { flex: 1; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at center, #1e1e2e 0%, #121212 100%); padding: 15px; position: relative; min-width: 0; }
         .linha-campo { display: flex; flex-direction: column; align-items: center; gap: 10px; }
         .banco { display: flex; gap: 20px; justify-content: center; width: 100%; }
-        
+
         .slot { width: 110px; height: 155px; background: rgba(42, 48, 64, 0.5); border-radius: 12px; border: 2px dashed #555; position: relative; cursor: pointer; transition: 0.2s; display: flex; justify-content: center; align-items: center; flex-shrink: 0; overflow: hidden;}
         .slot.ocupado { background: #2a3040; border: 2px solid #ffcc00; box-shadow: 0 4px 15px rgba(255, 204, 0, 0.2); }
         .slot.ativo { width: 140px; height: 195px; transform: scale(1.05); z-index: 2; border-width: 3px; margin: 5px 0;}
         .slot img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; pointer-events: none; }
-        
-        /* INFORMAÇÕES DA CARTA */
-.card-name, .card-element, .card-stats, .card-symbols {
-    position: absolute;
-    z-index: 5;
-    text-shadow: 1px 1px 2px #000, 0 0 3px #000;
-    pointer-events: none;
-    box-sizing: border-box;
-}
 
-/* NOME NO CANTO SUPERIOR ESQUERDO */
-.card-name {
-    top: 4px;
-    left: 4px;
-    font-size: 10px;
-    font-weight: bold;
-    color: #fff;
-    background: rgba(0,0,0,0.6);
-    padding: 2px 4px;
-    border-radius: 4px;
-    max-width: calc(100% - 42px);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* ELEMENTO ABAIXO DA BOLINHA, ALINHADO À DIREITA */
-.card-element {
-    top: 25px;
-    right: 4px;
-    font-size: 10px;
-    color: #ffd700;
-    background: rgba(0,0,0,0.6);
-    padding: 2px 4px;
-    border-radius: 4px;
-    font-weight: bold;
-    text-align: right;
-    max-width: calc(100% - 8px);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* ATRIBUTOS */
-.card-stats {
-    bottom: 4px;
-    left: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    font-size: 11px;
-    font-weight: bold;
-    color: #fff;
-    background: rgba(0,0,0,0.5);
-    padding: 3px;
-    border-radius: 4px;
-}
-
-.card-stats span {
-    line-height: 1;
-}
-
-/* SÍMBOLOS */
-.card-symbols {
-    bottom: 4px;
-    right: 4px;
-    font-size: 9px;
-    color: #ffb3b3;
-    background: rgba(0,0,0,0.6);
-    padding: 2px 4px;
-    border-radius: 4px;
-    max-width: 60px;
-    text-align: right;
-    line-height: 1.1;
-    font-weight: bold;
-}
-
-/* BOLINHA DE QUANTIDADE DE ATAQUES */
-.qtd-ataques {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #ff3333;
-    color: white;
-    border: 1px solid white;
-    font-size: 10px;
-    font-weight: bold;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 10;
-    box-sizing: border-box;
-    text-shadow: none;
-    box-shadow: 0 0 4px rgba(255,0,0,0.7);
-}
-        /*.qtd-ataques { position: absolute; top: -10px; left: -10px; background: #ff4444; color: white; font-size: 12px; font-weight: bold; width: 24px; height: 24px; border-radius: 50%; display: flex; justify-content: center; align-items: center; border: 2px solid #fff; z-index: 15; box-shadow: 0 0 10px rgba(0,0,0,0.5);} */
+        .card-name, .card-element, .card-stats, .card-symbols { position: absolute; z-index: 5; text-shadow: 1px 1px 2px #000, 0 0 3px #000; pointer-events: none; box-sizing: border-box; }
+        .card-name { top: 4px; left: 4px; font-size: 10px; font-weight: bold; color: #fff; background: rgba(0,0,0,0.6); padding: 2px 4px; border-radius: 4px; max-width: calc(100% - 42px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .card-element { top: 25px; right: 4px; font-size: 10px; color: #ffd700; background: rgba(0,0,0,0.6); padding: 2px 4px; border-radius: 4px; font-weight: bold; text-align: right; max-width: calc(100% - 8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .card-stats { bottom: 4px; left: 4px; display: flex; flex-direction: column; gap: 1px; font-size: 11px; font-weight: bold; color: #fff; background: rgba(0,0,0,0.5); padding: 3px; border-radius: 4px; }
+        .card-stats span { line-height: 1; }
+        .card-symbols { bottom: 4px; right: 4px; font-size: 9px; color: #ffb3b3; background: rgba(0,0,0,0.6); padding: 2px 4px; border-radius: 4px; max-width: 60px; text-align: right; line-height: 1.1; font-weight: bold; }
+        .qtd-ataques { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; border-radius: 50%; background: #ff3333; color: white; border: 1px solid white; font-size: 10px; font-weight: bold; display: flex; align-items: center; justify-content: center; z-index: 10; box-sizing: border-box; text-shadow: none; box-shadow: 0 0 4px rgba(255,0,0,0.7); }
 
         .linha-central { display: flex; align-items: center; justify-content: center; width: 100%; padding: 10px 0; }
         .placar { background: #1a1a24; padding: 10px 30px; border-radius: 30px; border: 1px solid #333; font-size: 18px; font-weight: bold; display: flex; gap: 30px; align-items: center;}
         .placar .vs { color: #555; font-style: italic; font-size: 14px;}
-        
-        /* MÃO */
+
         .area-mao { display: flex; justify-content: center; width: 100%; height: 180px; margin-top: 10px; }
         .mao { display: flex; gap: 10px; justify-content: center; width: 100%; max-width: 850px; height: 100%;}
         .slot-mao { width: 110px; height: 165px; border-radius: 10px; border: 2px dashed transparent; transition: 0.2s; display: flex; justify-content: center; flex-shrink: 0;}
         .slot-mao.vazio { border-color: #2a2a3c; background: rgba(42, 48, 64, 0.1); }
-        
         .carta-mao { width: 100%; height: 100%; background: #2a3040; border-radius: 8px; cursor: grab; transition: 0.2s; border: 2px solid #555; position: relative; overflow: hidden;}
         .carta-mao:hover { transform: scale(1.1) translateY(-15px); border-color: gold; box-shadow: 0 10px 25px rgba(0,0,0,0.8); z-index: 100;}
         .carta-mao img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; pointer-events: none; }
 
-        /* MODAIS E OVERLAYS (MANTIDOS) */
         .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 2000; justify-content: center; align-items: center; }
         .modal-conteudo { background: #1e1e2f; border-radius: 20px; padding: 20px; max-width: 450px; width: 90%; text-align: center; border: 2px solid gold; color: white; max-height: 80vh; overflow-y: auto; box-shadow: 0 0 30px rgba(255,204,0,0.2);}
         .modal-conteudo h3 { color: gold; margin-top: 0; }
@@ -227,28 +164,49 @@ function renderCardDetails($c) {
         .alvo-selecionavel { border: 3px solid red !important; cursor: crosshair !important; box-shadow: 0 0 20px red; animation: pulse 1s infinite; }
         .slot-drop-hover { border: 3px dashed #00ff00 !important; background: rgba(0,255,0,0.1) !important; }
         @keyframes pulse { 0% { box-shadow: 0 0 10px red; } 50% { box-shadow: 0 0 25px red; } 100% { box-shadow: 0 0 10px red; } }
-        
+
         .carta-inicial { width: 120px; height: 180px; background: #2a3040; border-radius: 10px; cursor: pointer; transition: 0.2s; display: inline-block; margin: 10px; position: relative; border: 2px solid #555; overflow: hidden;}
         .carta-inicial:hover { transform: scale(1.1); border-color: gold; box-shadow: 0 0 20px rgba(255,204,0,0.5);}
         .carta-inicial img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* OVERLAY DE EFEITO DE ATAQUE */
+        #attack-overlay { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.92); border: 2px solid gold; border-radius: 15px; padding: 15px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.3s; z-index: 5000; min-width: 220px; box-shadow: 0 0 40px rgba(255,204,0,0.4); }
+        #attack-overlay img { max-width: 140px; border-radius: 8px; display: block; margin: 0 auto 10px; }
+        #attack-caption { border-radius: 8px; padding: 8px 10px; margin-top: 5px; }
+        #attack-caption h3 { margin: 0 0 3px 0; font-size: 18px; color: #fff; }
+        #attack-caption p { margin: 0; font-size: 12px; color: #f0f0f0; }
+
+        /* HISTÓRICO (AGORA DENTRO DA COLUNA DIREITA) */
+        #historico {
+            flex: 1; /* Faz ele esticar e ocupar o espaço restante */
+            overflow-y: auto;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid #444;
+            border-radius: 10px;
+            padding: 10px;
+            font-size: 11px;
+            color: #ccc;
+            margin-top: 10px;
+        }
+        #historico b { color: gold; }
+        #historico div { margin-bottom: 5px; border-bottom: 1px solid #222; padding-bottom: 3px; line-height: 1.3; }
     </style>
 </head>
 <body>
 
-    <!-- TELA DE VITÓRIA / DERROTA -->
     <?php if ($fimJogo): ?>
         <div class="overlay" style="z-index: 9999; background: rgba(0,0,0,0.95);">
             <div class="overlay-content" style="border-color: <?= $venceu ? '#28a745' : '#ff4444' ?>; box-shadow: 0 0 50px <?= $venceu ? 'rgba(40,167,69,0.5)' : 'rgba(255,68,68,0.5)' ?>;">
                 <h1 style="font-size: 50px; margin: 0; color: <?= $venceu ? '#28a745' : '#ff4444' ?>;"><?= $venceu ? '🏆 VOCÊ VENCEU!' : '💀 VOCÊ PERDEU' ?></h1>
                 <p style="font-size: 20px; color: #aaa;">A partida chegou ao fim.</p>
                 <div style="margin-top: 30px;">
-                    <a href="jogar.php" style="padding: 15px 30px; background: gold; color: black; text-decoration: none; font-weight: bold; border-radius: 10px; font-size: 18px;">Voltar ao Menu</a>
+                    <!-- LINK CORRIGIDO PARA O INDEX -->
+                    <a href="../index.php" style="padding: 15px 30px; background: gold; color: black; text-decoration: none; font-weight: bold; border-radius: 10px; font-size: 18px;">Voltar ao Menu</a>
                 </div>
             </div>
         </div>
     <?php endif; ?>
 
-    <!-- OVERLAY DE AGUARDANDO OPONENTE -->
     <?php if (!$oponenteConectado && !$fimJogo): ?>
         <div class="overlay">
             <div class="overlay-content">
@@ -258,7 +216,6 @@ function renderCardDetails($c) {
         </div>
     <?php endif; ?>
 
-    <!-- OVERLAY DE TROCA OBRIGATÓRIA -->
     <?php if ($aguardandoTroca && !$fimJogo): ?>
         <div class="overlay" style="z-index: 3000;">
             <div class="overlay-content" style="border-color: #ff4444; box-shadow: 0 0 30px rgba(255,0,0,0.4);">
@@ -276,8 +233,8 @@ function renderCardDetails($c) {
         </div>
     <?php endif; ?>
 
-    <!-- SETUP INICIAL -->
-    <?php if ($turnoSetup && $oponenteConectado && !$meuSetupFeito && !$fimJogo): 
+    <?php if ($turnoSetup && $oponenteConectado && !$meuSetupFeito && !$fimJogo):
+    
         $temBasico = false;
         foreach ($meuMao as $c) { if ($c['evolucao'] == 0) { $temBasico = true; break; } }
     ?>
@@ -306,7 +263,7 @@ function renderCardDetails($c) {
         <!-- COLUNA ESQUERDA: OPONENTE -->
         <div class="coluna-lateral esquerda">
             <div class="info-box">
-                <h3>JOGADOR <?= $outro + 1 ?> (OPONENTE)</h3>
+                <h3><?= htmlspecialchars($nomeOp) ?></h3>
                 <span class="pontos-destaque">⭐ <?= $opPontos ?></span>
                 <div style="font-size: 12px; color: #aaa;">📚 Deck: <?= $opDeckCount ?></div>
             </div>
@@ -315,7 +272,7 @@ function renderCardDetails($c) {
             </button>
         </div>
 
-        <!-- COLUNA CENTRAL: TABULEIRO DE BATALHA -->
+        <!-- COLUNA CENTRAL: TABULEIRO -->
         <div class="coluna-centro">
             <div class="linha-campo">
                 <div class="banco">
@@ -338,9 +295,9 @@ function renderCardDetails($c) {
 
             <div class="linha-central">
                 <div class="placar">
-                    <span>OPONENTE: <?= $opPontos ?> PTS</span>
+                    <span><?= htmlspecialchars($nomeOp) ?>: <?= $opPontos ?> PTS</span>
                     <span class="vs">VS</span>
-                    <span>VOCÊ: <?= $partida['pontos'][$jogador] ?> PTS</span>
+                    <span><?= htmlspecialchars($nomeJogador) ?>: <?= $partida['pontos'][$jogador] ?> PTS</span>
                 </div>
             </div>
 
@@ -381,10 +338,10 @@ function renderCardDetails($c) {
             </div>
         </div>
 
-        <!-- COLUNA DIREITA: AÇÕES DO JOGADOR -->
+        <!-- COLUNA DIREITA: AÇÕES E HISTÓRICO -->
         <div class="coluna-lateral direita">
             <div class="info-box">
-                <h3>JOGADOR <?= $jogador + 1 ?> (VOCÊ)</h3>
+                <h3><?= htmlspecialchars($nomeJogador) ?> (VOCÊ)</h3>
                 <span class="pontos-destaque">⭐ <?= $partida['pontos'][$jogador] ?></span>
                 <div style="font-size: 12px; color: #aaa;">Turno <?= $partida['turno'] + 1 ?></div>
             </div>
@@ -403,9 +360,30 @@ function renderCardDetails($c) {
                 💀 Cemitério (<?= $meuCemiterioCount ?>)
             </button>
 
-            <button class="btn-lateral btn-passar" onclick="acao('passar_turno')" <?= (!$meuTurno || $turnoSetup || $fimJogo) ? 'disabled' : '' ?>>
+            <!-- HISTÓRICO FIXADO AQUI DENTRO -->
+            <div id="historico">
+                <b>📜 Histórico</b>
+                <?php foreach (array_reverse(array_slice($historico, -30)) as $h): ?>
+                    <div>
+                        <b style="color:gold;">[T<?= $h['turno'] ?>]</b> 
+                        <span style="color: #00c3ff;"><?= $h['jogador'] == $jogador ? htmlspecialchars($nomeJogador) : htmlspecialchars($nomeOp) ?>:</span> 
+                        <?= htmlspecialchars($h['texto']) ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
+            <button class="btn-lateral btn-passar" onclick="acao('passar_turno')" <?= (!$meuTurno || $turnoSetup || $fimJogo) ? 'disabled' : '' ?> style="margin-top: 10px;">
                 ⏭️ PASSAR TURNO
             </button>
+        </div>
+    </div>
+
+    <!-- OVERLAY DE EFEITO DE ATAQUE -->
+    <div id="attack-overlay">
+        <img id="attack-monster-img" src="" alt="Monstro">
+        <div id="attack-caption">
+            <h3 id="attack-name"></h3>
+            <p id="attack-effect"></p>
         </div>
     </div>
 
@@ -477,9 +455,45 @@ function renderCardDetails($c) {
         const aguardandoTroca = <?= $aguardandoTroca ? 'true' : 'false' ?>;
         let aguardandoAlvo = false;
         let indiceAtaqueSelecionado = null;
-        let monstroParaEquipar = null; 
-        
+        let monstroParaEquipar = null;
+
         const estadoPartida = <?= json_encode($partida) ?>;
+
+        function corElemento(elem) {
+            const cores = {
+                'Normal': '#808080', 'Fogo': '#ff4500', 'Água': '#1e90ff',
+                'Planta': '#32cd32', 'Luz': '#ffd700', 'Trevas': '#4b0082'
+            };
+            return cores[elem] || '#808080';
+        }
+
+        function exibirEfeitoAtaque(ataque, atacante) {
+            let overlay = document.getElementById('attack-overlay');
+            document.getElementById('attack-name').innerText = ataque.nome || 'Ataque';
+            document.getElementById('attack-effect').innerText = ataque.descricao || '';
+
+            let img = document.getElementById('attack-monster-img');
+            if (atacante && atacante.imagem) {
+                img.src = '../public/img/' + atacante.imagem;
+                img.style.display = 'block';
+            } else {
+                img.style.display = 'none';
+            }
+
+            let cor1 = corElemento(atacante.elemento1 || 'Normal');
+            let cor2 = atacante.elemento2 ? corElemento(atacante.elemento2) : null;
+            let caption = document.getElementById('attack-caption');
+            if (cor2) {
+                caption.style.background = `linear-gradient(90deg, ${cor1} 50%, ${cor2} 50%)`;
+            } else {
+                caption.style.background = cor1;
+            }
+            caption.style.color = '#fff';
+            caption.style.textShadow = '1px 1px 2px #000';
+
+            overlay.style.opacity = 1;
+            setTimeout(() => { overlay.style.opacity = 0; }, 3300);
+        }
 
         function acao(act, params = {}) {
             let formData = new URLSearchParams();
@@ -494,8 +508,16 @@ function renderCardDetails($c) {
                     try {
                         let res = JSON.parse(text);
                         if (res.ok) {
-                            if (res.fim_jogo) { alert("Fim de jogo! Vencedor: Jogador " + (res.vencedor + 1)); window.location.reload(); }
-                            else { location.reload(); }
+                            if (act === 'atacar' && res.ataque) {
+                                exibirEfeitoAtaque(res.ataque, res.atacante);
+                                setTimeout(() => {
+                                    if (res.fim_jogo) { alert("Fim de jogo! Vencedor: " + (res.vencedor == meuJogador ? 'Você' : 'Oponente')); }
+                                    location.reload();
+                                }, 3500);
+                            } else {
+                                if (res.fim_jogo) { alert("Fim de jogo! Vencedor: " + (res.vencedor == meuJogador ? 'Você' : 'Oponente')); }
+                                location.reload();
+                            }
                         } else { alert("Erro: " + res.erro); }
                     } catch (e) { console.error("PHP:", text); alert("Erro no servidor. Veja o console (F12)."); }
                 }).catch(() => alert("Erro de conexão."));
@@ -510,20 +532,10 @@ function renderCardDetails($c) {
             container.innerHTML = "";
             estadoPartida.mao[meuJogador].forEach((carta, i) => {
                 let div = document.createElement("div");
-                div.style.cursor = "pointer";
-                div.style.background = "#2a2a3c";
-                div.style.padding = "5px";
-                div.style.borderRadius = "8px";
-                div.style.position = "relative";
-                div.style.width = "80px";
-                div.style.height = "120px";
-                div.style.overflow = "hidden";
+                div.style.cssText = "cursor:pointer;background:#2a2a3c;padding:5px;border-radius:8px;position:relative;width:80px;height:120px;overflow:hidden;";
                 div.innerHTML = `<img src="../public/img/${carta.imagem}" style="width:100%;height:100%;object-fit:cover;border-radius:5px;">
-                                 <div style="position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.8); text-align:center; font-size:10px; padding:2px;">${carta.nome}</div>`;
-                div.onclick = () => {
-                    fecharModal("modalDescarte");
-                    acao("descartar_e_comprar", { indice_descarte: i });
-                };
+                                 <div style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.8);text-align:center;font-size:10px;padding:2px;">${carta.nome}</div>`;
+                div.onclick = () => { fecharModal("modalDescarte"); acao("descartar_e_comprar", { indice_descarte: i }); };
                 container.appendChild(div);
             });
             document.getElementById("modalDescarte").style.display = "flex";
@@ -560,9 +572,9 @@ function renderCardDetails($c) {
             }
 
             if (estadoPartida.equipou_turno) {
-                let txt = document.createElement("p"); txt.innerText = "(Você já equipou um ataque neste turno)"; txt.style.color = "#888"; txt.style.fontSize = "13px"; txt.style.margin = "10px 0 0 0"; container.appendChild(txt);
+                let txt = document.createElement("p"); txt.innerText = "(Você já equipou um ataque neste turno)"; txt.style.cssText = "color:#888;font-size:13px;margin:10px 0 0 0;"; container.appendChild(txt);
             } else if (estadoPartida.comprou && ataques.length > 0) {
-                let txt = document.createElement("p"); txt.innerText = "(Você comprou uma carta, não pode equipar em quem já tem ataque)"; txt.style.color = "#888"; txt.style.fontSize = "13px"; txt.style.margin = "10px 0 0 0"; container.appendChild(txt);
+                let txt = document.createElement("p"); txt.innerText = "(Você comprou uma carta, não pode equipar em quem já tem ataque)"; txt.style.cssText = "color:#888;font-size:13px;margin:10px 0 0 0;"; container.appendChild(txt);
             } else {
                 let btnEquipar = document.createElement("button"); btnEquipar.innerText = "⚡ Equipar Novo Ataque"; btnEquipar.style.background = "gold";
                 btnEquipar.onclick = () => { fecharModal("modalAcoes"); monstroParaEquipar = { tipo: tipo, indice: indice, id_monstro: c.id }; abrirMenuAtaques(); };
@@ -599,7 +611,7 @@ function renderCardDetails($c) {
                 ❤️ Vida: ${c.hp}/${c.hp_max} | ⚔️ Atk: ${c.atk} | ✨ Mag: ${c.magia}<br>
                 <span style="color:#8af;">🔮 Elemento: ${elemsOp}</span> | <span style="color:#fa8;">⚡ Símbolos: ${c.simbolos || 'Nenhum'}</span>
             `;
-            
+
             let ataquesOp = c.ataques_equipados || [];
             let divAtaques = document.getElementById("listaAtaquesInimigo");
             divAtaques.innerHTML = "<b>Ataques Equipados:</b><br>";
@@ -619,10 +631,10 @@ function renderCardDetails($c) {
                 ataques.forEach((a, i) => {
                     let btn = document.createElement("button");
                     btn.innerHTML = `⚔️ ${a.nome} <br> <small>(${a.descricao || 'Dano: ' + a.dano})</small>`;
-                    btn.onclick = () => { 
-                        indiceAtaqueSelecionado = i; 
+                    btn.onclick = () => {
+                        indiceAtaqueSelecionado = i;
                         fecharModal("modalSelecionarAtaque");
-                        verificarTipoAlvo(a); 
+                        verificarTipoAlvo(a);
                     };
                     container.appendChild(btn);
                 });
@@ -696,10 +708,10 @@ function renderCardDetails($c) {
             if (cartas.length === 0) container.innerHTML = "<p>Vazio.</p>";
             else {
                 cartas.forEach(c => {
-                    let div = document.createElement("div"); 
-                    div.style.position = "relative"; div.style.width = "80px"; div.style.height = "120px"; div.style.borderRadius = "8px"; div.style.overflow = "hidden";
+                    let div = document.createElement("div");
+                    div.style.cssText = "position:relative;width:80px;height:120px;border-radius:8px;overflow:hidden;";
                     div.innerHTML = `<img src="../public/img/${c.imagem}" style="width:100%;height:100%;object-fit:cover;">
-                                     <div style="position:absolute; bottom:0; left:0; right:0; background:rgba(0,0,0,0.8); text-align:center; font-size:10px; padding:2px;">${c.nome}</div>`;
+                                     <div style="position:absolute;bottom:0;left:0;right:0;background:rgba(0,0,0,0.8);text-align:center;font-size:10px;padding:2px;">${c.nome}</div>`;
                     container.appendChild(div);
                 });
             }

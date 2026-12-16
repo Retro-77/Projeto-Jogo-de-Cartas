@@ -18,6 +18,7 @@ $monstro = $tipo === 'ativo' ? $partida['campo'][$jogador]['ativo'] : $partida['
 if (!$monstro || $monstro['id'] != $idMonstro) { echo json_encode(['ok'=>false, 'erro'=>'Monstro não encontrado']); exit; }
 
 global $pdo;
+// SEM coluna imagem
 $ataques = $pdo->query("SELECT id, nome, descricao, alvo, dano_base as dano, custo_magia as mag_min, custo_ataque as atk_min FROM Ataque ORDER BY nome")->fetchAll(PDO::FETCH_ASSOC);
 
 $stmtM = $pdo->prepare("SELECT id_simbolo FROM Monstro_Simbolo WHERE id_monstro = ?");
@@ -32,7 +33,7 @@ foreach ($ataques as $a) {
     $stmtS = $pdo->prepare("SELECT id_simbolo FROM Ataque_Simbolo WHERE id_ataque = ?");
     $stmtS->execute([$a['id']]);
     $simbolosAtaque = $stmtS->fetchAll(PDO::FETCH_COLUMN);
-    
+
     $temSimbolo = true;
     if (!empty($simbolosAtaque)) {
         $temSimbolo = false;

@@ -1,5 +1,4 @@
 <?php
-session_start();
 require_once __DIR__ . '/config/bootstrap.php';
 
 $idPartida = $_POST['id_partida'] ?? '';
@@ -18,6 +17,9 @@ $partida['deck'][1] = $deck2;
 $partida['mao'][1] = array_slice($deck2, 0, 5);
 $partida['deck'][1] = array_slice($deck2, 5);
 $partida['jogador2_conectado'] = true;
+
+// CORREÇÃO: Salva o ID do Jogador 2 na partida!
+$partida['usuarios'][1] = $_SESSION['usuario_id'];
 
 salvarPartida($idPartida, $partida);
 

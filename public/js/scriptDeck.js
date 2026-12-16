@@ -8,11 +8,12 @@ const EM_VIEWS = window.location.pathname.includes('/views/')
 const BASE      = EM_VIEWS ? '../' : ''
 const API_BASE  = BASE + 'api/'
 const IMG_BASE  = BASE + 'public/img/'
+const USER_ID = document.body.dataset.userid || 'guest';
 
 document.addEventListener("DOMContentLoaded", () => {
-
-    let deckSalvo   = localStorage.getItem("deckSalvo")
-    let nomeDeckSalvo = localStorage.getItem("nomeDeck")
+    // Agora a chave inclui o ID do usuário, ninguém vê o deck de outro
+    let deckSalvo   = localStorage.getItem("deckSalvo_" + USER_ID)
+    let nomeDeckSalvo = localStorage.getItem("nomeDeck_" + USER_ID)
 
     if (deckSalvo) {
         try { deck = JSON.parse(deckSalvo) } catch { deck = [] }
@@ -23,7 +24,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     renderizarDeck()
-
 })
 
 
@@ -96,12 +96,9 @@ function renderizarDeck() {
 // ============================================================
 
 function salvarLocal() {
-
-    localStorage.setItem("deckSalvo", JSON.stringify(deck))
-
+    localStorage.setItem("deckSalvo_" + USER_ID, JSON.stringify(deck))
     let campoNome = document.getElementById("nomeDeck")
-    if (campoNome) localStorage.setItem("nomeDeck", campoNome.value)
-
+    if (campoNome) localStorage.setItem("nomeDeck_" + USER_ID, campoNome.value)
 }
 
 
@@ -230,7 +227,7 @@ function limparDeck() {
 
 
 // ============================================================
-// SALVAR DECK NO SERVIDOR
+// SALVAR DECK NO SERVIDOR (CORRIGIDO)
 // ============================================================
 
 function salvarDeck() {
@@ -252,8 +249,18 @@ function salvarDeck() {
         if (!r.ok) throw new Error("HTTP " + r.status)
         return r.json()
     })
-    .then(d => alert(d.mensagem || "Deck salvo!"))
-    .catch(() => alert("Erro ao salvar deck"))
+    .then(d => {
+        // Verifica se a API retornou sucesso (ok: true) ou falha (ok: false)
+        if (d.ok) {
+            alert(d.mensagem || "Deck salvo com sucesso!");
+        } else {
+            alert("Erro: " + d.erro);
+        }
+    })
+    .catch((err) => {
+        console.error("Erro ao salvar:", err);
+        alert("Erro de conexão ao salvar deck");
+    })
 
 }
 

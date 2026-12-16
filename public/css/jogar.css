@@ -1,0 +1,53 @@
+ .jogar-container {
+     display: flex;
+     gap: 30px;
+     max-width: 900px;
+     margin: 50px auto;
+     padding: 20px;
+ }
+
+ .jogar-card {
+     flex: 1;
+     background: #2b2b2b;
+     border-radius: 15px;
+     padding: 30px;
+     text-align: center;
+     border: 1px solid #444;
+ }
+
+ .jogar-card h2 {
+     color: gold;
+     margin-bottom: 20px;
+ }
+
+ .jogar-card input {
+     width: 100%;
+     padding: 12px;
+     margin: 15px 0;
+     border-radius: 8px;
+     border: none;
+     background: #1e1e1e;
+     color: white;
+     font-size: 16px;
+ }
+
+ .btn-criar,
+ .btn-entrar {
+     background: #00c3ff;
+     color: white;
+     border: none;
+     padding: 15px 30px;
+     border-radius: 8px;
+     font-size: 18px;
+     font-weight: bold;
+     cursor: pointer;
+     text-decoration: none;
+     display: inline-block;
+     transition: 0.3s;
+ }
+
+ .btn-criar:hover,
+ .btn-entrar:hover {
+     background: #0099cc;
+     transform: scale(1.05);
+ }

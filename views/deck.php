@@ -29,7 +29,8 @@ $simbolos = $pdo->query("SELECT id,nome FROM Simbolo")->fetchAll(PDO::FETCH_ASSO
     </style>
 </head>
 
-<body>
+<!-- AQUI ESTÁ A MÁGICA: data-userid -->
+<body data-userid="<?= $_SESSION['usuario_id'] ?>">
     <a class="voltar" href="../index.php">← Voltar</a>
     <header>
         <h1>Editor de Deck</h1>
